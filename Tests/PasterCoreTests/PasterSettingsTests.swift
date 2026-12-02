@@ -14,6 +14,7 @@ struct PasterSettingsTests {
         #expect(settings.retention == .default)
         #expect(settings.excludedBundleIDs.isEmpty)
         #expect(settings.lastPurgeDay == nil)
+        #expect(settings.imageZoomPercent == PasterSettings.defaultImageZoomPercent)
     }
 
     @Test func retentionPersists() {
@@ -55,6 +56,44 @@ struct PasterSettingsTests {
         let capture = settings.makeCapture()
         #expect(capture.enabledKinds == [.text, .image])
         #expect(capture.excludedBundleIDs == ["com.agilebits.onepassword7"])
+    }
+
+    @Test func imageZoomPercentDefaultsTo70() {
+        #expect(settings.imageZoomPercent == 70)
+    }
+
+    @Test func imageZoomPercentPersists() {
+        settings.imageZoomPercent = 40
+        #expect(settings.imageZoomPercent == 40)
+        settings.imageZoomPercent = 100
+        #expect(settings.imageZoomPercent == 100)
+        settings.imageZoomPercent = 10
+        #expect(settings.imageZoomPercent == 10)
+    }
+
+    @Test func imageZoomPercentIsClampedWhenSaved() {
+        settings.imageZoomPercent = 5
+        #expect(settings.imageZoomPercent == 10)
+        #expect(store.object(forKey: PasterSettings.Key.imageZoomPercent) as? Int == 10)
+        settings.imageZoomPercent = 250
+        #expect(settings.imageZoomPercent == 100)
+    }
+
+    @Test func imageZoomPercentOutOfRangeStoredValueIsClamped() {
+        // defaults write 등으로 범위 밖 값이 들어간 경우
+        store.set(0, forKey: PasterSettings.Key.imageZoomPercent)
+        #expect(settings.imageZoomPercent == 10)
+        store.set(-30, forKey: PasterSettings.Key.imageZoomPercent)
+        #expect(settings.imageZoomPercent == 10)
+        store.set(1000, forKey: PasterSettings.Key.imageZoomPercent)
+        #expect(settings.imageZoomPercent == 100)
+    }
+
+    @Test func imageZoomPercentCorruptValueFallsBackToDefault() {
+        store.set("abc", forKey: PasterSettings.Key.imageZoomPercent)
+        #expect(settings.imageZoomPercent == 70)
+        store.set(Data([1, 2]), forKey: PasterSettings.Key.imageZoomPercent)
+        #expect(settings.imageZoomPercent == 70)
     }
 
     @Test func lastPurgeDayPersists() {

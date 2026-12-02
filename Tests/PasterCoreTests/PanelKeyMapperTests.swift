@@ -52,7 +52,6 @@ struct PanelKeyMapperTests {
     }
 
     @Test func commandShortcuts() {
-        #expect(key(35, .command, "p") == .cmdP)
         #expect(key(Code.delete, .command) == .cmdDelete)
         #expect(key(8, .command, "c") == nil)
     }
@@ -64,11 +63,6 @@ struct PanelKeyMapperTests {
         #expect(key(code, .command, "ㅁ") == .cmdNumber(number))
     }
 
-    @Test func commandPMatchesKeyCodeUnderNonLatinInput() {
-        #expect(key(35, .command, "ㅔ") == .cmdP)
-        #expect(key(35, .command, nil) == .cmdP)
-        #expect(key(35, .command, "P") == .cmdP)
-    }
 
     @Test func commandCommaOpensSettings() {
         #expect(key(Code.comma, .command, ",") == .cmdComma)
@@ -88,7 +82,7 @@ struct PanelKeyMapperTests {
         #expect(key(Code.returnKey, [.shift, .command]) == nil)
         #expect(key(Code.returnKey, .option) == nil)
         #expect(key(18, [.shift, .command], "!") == nil)
-        #expect(key(35, [.shift, .command], "p") == nil)
+        #expect(key(35, [.shift, .control], "p") == nil)
     }
 
     @Test func escape() {
@@ -105,7 +99,7 @@ struct PanelKeyMapperTests {
 
     @Test func controlAndFunctionKeysAreIgnored() {
         #expect(key(Code.tab, [], "\t") == nil)
-        #expect(key(0, .control, "a") == nil)
+        #expect(key(0, [.control, .option], "a") == nil)
         #expect(key(122, [], "\u{F704}") == nil) // F1
     }
 }

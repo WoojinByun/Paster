@@ -23,6 +23,10 @@ struct PreviewStrip: View {
             }
         }
         .padding(12)
+        // 선택이 바뀌면 (다음 항목도 이미지여도) 확대 창을 닫는다
+        .onChange(of: model.previewItem?.id) {
+            model.hideImageZoom()
+        }
     }
 
     private func messageBar(_ message: PanelMessage) -> some View {
@@ -44,7 +48,10 @@ struct PreviewStrip: View {
         case .image:
             if let id = item.id, let url = model.blobURL(for: item) {
                 // 항목이 바뀌면 이전 이미지 상태를 버린다
-                ImagePreview(id: id, url: url).id(id)
+                ImagePreview(id: id, url: url) { isInside in
+                    model.imageHoverChanged(item, isInside: isInside)
+                }
+                .id(id)
             } else {
                 Text("이미지 파일을 찾을 수 없습니다").foregroundStyle(.secondary)
             }
@@ -147,6 +154,8 @@ enum TextPreview {
 struct ImagePreview: View {
     let id: Int64
     let url: URL
+    /// 이미지(맞춤 크기 영역) 위에 마우스가 들어오고 나갈 때. 확대 창을 띄우고 닫는다
+    let onHoverChange: (Bool) -> Void
     @State private var image: NSImage?
     @State private var failed = false
 
@@ -154,6 +163,8 @@ struct ImagePreview: View {
         Group {
             if let image = image ?? ThumbnailCache.image(for: id) {
                 Image(nsImage: image).resizable().scaledToFit()
+                    // 띠 전체가 아니라 실제 이미지 영역에서만 반응한다
+                    .overlay(MouseTracker(onHoverChange: onHoverChange))
             } else if failed {
                 Text("이미지 파일을 찾을 수 없습니다").foregroundStyle(.secondary)
             } else {
@@ -161,6 +172,8 @@ struct ImagePreview: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // 다른 항목 · 다른 종류로 바뀌어 사라지면 mouseExited 가 오지 않으므로 직접 닫는다
+        .onDisappear { onHoverChange(false) }
         .task(id: id) {
             image = nil
             failed = false

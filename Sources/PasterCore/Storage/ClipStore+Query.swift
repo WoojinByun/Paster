@@ -17,8 +17,10 @@ extension ClipStore {
     ///
     /// 목록 투영을 돌려준다: `rtf` · `html` 은 nil, `plainText` 는 앞 `listTextLimit` 글자까지.
     /// 붙여넣기 · 미리보기처럼 전체 내용이 필요하면 `item(id:)` 로 다시 읽는다. 이 값으로 행을 update 하지 않는다.
+    /// - Parameter kind: 이 종류만 읽는다. nil 이면 모든 종류 (패널의 종류 필터)
     public func fetchUnpinned(
         matching query: String = "",
+        kind: ClipKind? = nil,
         settings: RetentionSettings,
         now: Date,
         calendar: Calendar = .current,
@@ -28,6 +30,9 @@ extension ClipStore {
             .select(sql: Self.listSelection)
             .filter(Column("pinned_at") == nil)
             .filter(Self.notExpired(settings: settings, now: now, calendar: calendar))
+        if let kind {
+            request = request.filter(Column("kind") == kind.rawValue)
+        }
         if let condition = SearchFilter(query: query).sql {
             request = request.filter(condition)
         }
@@ -41,11 +46,14 @@ extension ClipStore {
 
     /// Pinned 칼럼: pin_order 순. Pin 항목은 만료되지 않는다.
     ///
-    /// `fetchUnpinned` 와 같은 목록 투영을 돌려준다.
-    public func fetchPinned(matching query: String = "") throws -> [ClipItem] {
+    /// `fetchUnpinned` 와 같은 목록 투영을 돌려준다. `kind` 도 `fetchUnpinned` 와 같다.
+    public func fetchPinned(matching query: String = "", kind: ClipKind? = nil) throws -> [ClipItem] {
         var request = ClipItem
             .select(sql: Self.listSelection)
             .filter(Column("pinned_at") != nil)
+        if let kind {
+            request = request.filter(Column("kind") == kind.rawValue)
+        }
         if let condition = SearchFilter(query: query).sql {
             request = request.filter(condition)
         }

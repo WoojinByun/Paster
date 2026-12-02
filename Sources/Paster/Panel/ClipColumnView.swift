@@ -20,7 +20,7 @@ struct ClipColumnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title)
+            Text(headerTitle)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
@@ -34,9 +34,26 @@ struct ClipColumnView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// 필터가 켜져 있으면 "Clipboard · 이미지" 처럼 붙인다
+    private var headerTitle: String {
+        guard let label = model.state.filter.label else { return title }
+        return "\(title) · \(label)"
+    }
+
+    private var emptyText: String {
+        let state = model.state
+        if !state.query.isEmpty { return "검색 결과가 없습니다" }
+        if let label = state.filter.label {
+            return column == .pinned ? "고정한 \(label) 항목이 없습니다" : "\(label) 항목이 없습니다"
+        }
+        return column == .pinned
+            ? "\(model.shortcuts[.togglePin].displayName)로 고정"
+            : "복사한 항목이 여기에 표시됩니다"
+    }
+
     @ViewBuilder
     private var emptyHint: some View {
-        Text(column == .pinned ? "⌘P로 고정" : "복사한 항목이 여기에 표시됩니다")
+        Text(emptyText)
             .font(.callout)
             .foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -60,7 +77,9 @@ struct ClipColumnView: View {
                         }
                         .id(item.id)
                         .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { model.send(.doubleClick(column, index)) }
+                        // 마우스를 실제로 움직였을 때만 선택한다. 키보드 스크롤 · 새 항목으로 행이 포인터 밑을 지나갈 때는 그대로 둔다
+                        .overlay(MouseTracker(onMove: { model.send(.hover(column, index)) }))
+                        // 더블클릭 인식을 기다리지 않도록 단일 탭만 둔다. 클릭한 행을 선택하고 바로 붙여넣는다
                         .onTapGesture { model.send(.click(column, index)) }
                     }
                 }
@@ -69,6 +88,8 @@ struct ClipColumnView: View {
             // anchor 없이 최소한만 스크롤해 선택을 보이게 한다. LazyVStack 이 아직 만들지 않은 행도 id 로 찾아가므로
             // PageDown · End 처럼 멀리 뛰어도 따라간다
             .onChange(of: selectedIndex) { _, newValue in
+                // 마우스로 고른 행은 이미 보이므로 스크롤하지 않는다 (가장자리 행에서 목록이 움직이지 않게)
+                guard model.scrollsToSelection else { return }
                 if items.indices.contains(newValue) { proxy.scrollTo(items[newValue].id) }
             }
             .onChange(of: pageSize, initial: true) { _, newValue in

@@ -32,6 +32,8 @@ public enum PasteMode: Equatable, Sendable {
 public struct PanelState: Equatable, Sendable {
     public var focus: PanelFocus
     public var query: String
+    /// 종류 필터. 검색어처럼 패널을 열 때마다 `all` 로 돌아간다
+    public var filter: KindFilter
     public var clipboardCount: Int
     public var pinnedCount: Int
     /// 칼럼별 마지막 선택 위치
@@ -43,6 +45,7 @@ public struct PanelState: Equatable, Sendable {
     public init(
         focus: PanelFocus = .search,
         query: String = "",
+        filter: KindFilter = .all,
         clipboardCount: Int = 0,
         pinnedCount: Int = 0,
         clipboardIndex: Int = 0,
@@ -51,6 +54,7 @@ public struct PanelState: Equatable, Sendable {
     ) {
         self.focus = focus
         self.query = query
+        self.filter = filter
         self.clipboardCount = clipboardCount
         self.pinnedCount = pinnedCount
         self.clipboardIndex = clipboardIndex
@@ -135,5 +139,18 @@ public struct PanelState: Equatable, Sendable {
         query = newQuery
         clipboardIndex = 0
         pinnedIndex = 0
+    }
+
+    /// 필터가 바뀌어도 결과가 달라지므로 검색어와 같이 선택을 맨 위로 되돌린다.
+    public mutating func setFilter(_ newFilter: KindFilter) {
+        guard newFilter != filter else { return }
+        filter = newFilter
+        clipboardIndex = 0
+        pinnedIndex = 0
+    }
+
+    /// 검색어나 필터로 목록이 걸러져 있는지. 걸러진 목록은 실제 Pinned 순서와 이웃이 다르다
+    public var isFiltered: Bool {
+        !query.isEmpty || filter != .all
     }
 }

@@ -9,6 +9,7 @@ final class InMemorySettingsStore: SettingsStore, @unchecked Sendable {
     func data(forKey key: String) -> Data? { value(forKey: key) as? Data }
     func stringArray(forKey key: String) -> [String]? { value(forKey: key) as? [String] }
     func string(forKey key: String) -> String? { value(forKey: key) as? String }
+    func object(forKey key: String) -> Any? { value(forKey: key) }
 
     func set(_ value: Any?, forKey key: String) {
         lock.withLock { values[key] = value }

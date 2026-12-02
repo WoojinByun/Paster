@@ -46,11 +46,22 @@ struct PanelActionTests {
         #expect(effect(PanelState(), .enter) == nil)
     }
 
-    @Test func doubleClickSelectsAndPastes() {
-        let (state, effect) = PanelReducer.reduce(search, .doubleClick(.pinned, 0))
+    @Test func clickSelectsAndPastesTheClickedRow() {
+        let (state, effect) = PanelReducer.reduce(search, .click(.pinned, 0))
         #expect(effect == .paste(.pinned, index: 0, mode: .formatted))
         #expect(state.focus == .pinned)
         #expect(state.pinnedIndex == 0)
+    }
+
+    @Test func clickPastesClickedRowEvenIfAnotherIsSelected() {
+        // 키보드로 다른 행을 골라 둔 상태여도 클릭한 행을 붙여넣는다
+        let (state, effect) = PanelReducer.reduce(clipboard, .click(.clipboard, 0))
+        #expect(effect == .paste(.clipboard, index: 0, mode: .formatted))
+        #expect(state.clipboardIndex == 0)
+    }
+
+    @Test func clickOutOfRangeDoesNothing() {
+        #expect(PanelReducer.reduce(clipboard, .click(.pinned, 9)) == (clipboard, nil))
     }
 
     // ⌘1~9
@@ -69,15 +80,15 @@ struct PanelActionTests {
         #expect(effect(search, .cmdNumber(9)) == nil)
     }
 
-    // ⌘P
+    // 고정 / 해제 (기본 ⌃P)
 
-    @Test func cmdPTogglesPinOfSelection() {
-        #expect(effect(clipboard, .cmdP) == .togglePin(.clipboard, index: 2))
-        #expect(effect(pinned, .cmdP) == .togglePin(.pinned, index: 1))
+    @Test func togglePinTogglesPinOfSelection() {
+        #expect(effect(clipboard, .togglePin) == .togglePin(.clipboard, index: 2))
+        #expect(effect(pinned, .togglePin) == .togglePin(.pinned, index: 1))
     }
 
-    @Test func cmdPInSearchDoesNothing() {
-        #expect(PanelReducer.reduce(search, .cmdP) == (search, nil))
+    @Test func togglePinInSearchDoesNothing() {
+        #expect(PanelReducer.reduce(search, .togglePin) == (search, nil))
     }
 
     // ⌥⌘↑ / ↓
@@ -104,6 +115,13 @@ struct PanelActionTests {
     @Test func optCmdArrowsDoNothingWhileSearching() {
         var filtered = pinned
         filtered.query = "abc"
+        #expect(PanelReducer.reduce(filtered, .optCmdUp) == (filtered, nil))
+        #expect(PanelReducer.reduce(filtered, .optCmdDown) == (filtered, nil))
+    }
+
+    @Test func optCmdArrowsDoNothingWhileKindFilterIsOn() {
+        var filtered = pinned
+        filtered.filter = .image
         #expect(PanelReducer.reduce(filtered, .optCmdUp) == (filtered, nil))
         #expect(PanelReducer.reduce(filtered, .optCmdDown) == (filtered, nil))
     }

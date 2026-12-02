@@ -8,6 +8,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let environment: AppEnvironment
     private let model: PanelModel
     private let pasteService: PasteService
+    private let imageZoom: ImageZoomController
     private lazy var panel: PasterPanel = makePanel()
     private var keyMonitor: Any?
     /// 패널을 열기 직전의 frontmost 앱. 붙여넣기 대상.
@@ -22,8 +23,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         self.openSettings = openSettings
         model = PanelModel(store: environment.store, settings: environment.settings)
         pasteService = PasteService(store: environment.store)
+        imageZoom = ImageZoomController(settings: environment.settings)
         super.init()
         model.effectHandler = { [weak self] effect in self?.perform(effect) }
+        model.imageZoom = imageZoom
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -50,6 +53,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         isClosing = true
         defer { isClosing = false }
         removeKeyMonitor()
+        imageZoom.hide()
         panel.orderOut(nil)
     }
 
@@ -105,7 +109,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         guard let key = PanelKeyMapper.key(
             keyCode: event.keyCode,
             modifiers: modifiers,
-            characters: event.charactersIgnoringModifiers
+            characters: event.charactersIgnoringModifiers,
+            // 설정에서 바꾼 단축키가 다음 키부터 바로 적용되도록 매번 읽는다
+            shortcuts: model.currentShortcuts()
         ) else { return event }
 
         let effect = model.send(key)
@@ -231,6 +237,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         let panel = PasterPanel()
         panel.delegate = self
         panel.contentView = NSHostingView(rootView: PanelView(model: model))
+        imageZoom.anchorWindow = panel
         return panel
     }
 }

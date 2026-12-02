@@ -5,6 +5,7 @@ public protocol SettingsStore: AnyObject, Sendable {
     func data(forKey key: String) -> Data?
     func stringArray(forKey key: String) -> [String]?
     func string(forKey key: String) -> String?
+    func object(forKey key: String) -> Any?
     func set(_ value: Any?, forKey key: String)
 }
 
@@ -16,6 +17,8 @@ public struct PasterSettings: Sendable {
         public static let retention = "retention"
         public static let excludedBundleIDs = "excludedBundleIDs"
         public static let lastPurgeDay = "lastPurgeDay"
+        public static let panelShortcuts = "panelShortcuts"
+        public static let imageZoomPercent = "imageZoomPercent"
     }
 
     private let store: any SettingsStore
@@ -34,6 +37,38 @@ public struct PasterSettings: Sendable {
         nonmutating set {
             store.set(try? JSONEncoder().encode(newValue), forKey: Key.retention)
         }
+    }
+
+    /// 패널 단축키 (고정/해제 · 종류 필터). 읽을 수 없으면 기본값, 빠진 동작은 그 동작의 기본값을 쓴다.
+    public var panelShortcuts: PanelShortcuts {
+        get {
+            guard let data = store.data(forKey: Key.panelShortcuts),
+                  let shortcuts = try? JSONDecoder().decode(PanelShortcuts.self, from: data)
+            else { return .default }
+            return shortcuts
+        }
+        nonmutating set {
+            store.set(try? JSONEncoder().encode(newValue), forKey: Key.panelShortcuts)
+        }
+    }
+
+    /// 이미지 크게 보기 창의 최대 크기: 화면 보이는 영역의 가로 · 세로 각각 몇 % 까지 (정수 %)
+    public static let imageZoomPercentRange = 10...100
+    public static let defaultImageZoomPercent = 70
+
+    /// 없거나 숫자가 아니면 기본값, 범위를 벗어나면 범위 끝으로 맞춘다. 저장할 때도 범위로 맞춘다.
+    public var imageZoomPercent: Int {
+        get {
+            guard let value = store.object(forKey: Key.imageZoomPercent) as? Int else { return Self.defaultImageZoomPercent }
+            return Self.clampImageZoomPercent(value)
+        }
+        nonmutating set {
+            store.set(Self.clampImageZoomPercent(newValue), forKey: Key.imageZoomPercent)
+        }
+    }
+
+    static func clampImageZoomPercent(_ value: Int) -> Int {
+        min(max(value, imageZoomPercentRange.lowerBound), imageZoomPercentRange.upperBound)
     }
 
     /// 캡처하지 않을 앱의 bundle id. 정렬해서 저장한다.

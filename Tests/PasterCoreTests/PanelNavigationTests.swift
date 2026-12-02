@@ -155,11 +155,61 @@ struct PanelNavigationTests {
         #expect(state.pinnedIndex == 0)
     }
 
-    @Test func clickSelectsAndFocusesColumn() {
-        let (state, effect) = reduce(base, .click(.pinned, 1))
+    @Test func hoverSelectsAndFocusesColumnWithoutPasting() {
+        let (state, effect) = reduce(base, .hover(.pinned, 1))
         #expect(state.focus == .pinned)
         #expect(state.pinnedIndex == 1)
         #expect(effect == nil)
-        #expect(reduce(base, .click(.pinned, 5)).0 == base)
+    }
+
+    @Test func hoverOutOfRangeChangesNothing() {
+        #expect(reduce(base, .hover(.pinned, 5)) == (base, nil))
+        #expect(reduce(base, .hover(.clipboard, -1)) == (base, nil))
+    }
+
+    @Test func hoverKeepsOtherColumnSelection() {
+        let state = PanelState(focus: .clipboard, clipboardCount: 3, pinnedCount: 3, clipboardIndex: 2, pinnedIndex: 1)
+        let (next, _) = reduce(state, .hover(.pinned, 2))
+        #expect(next.clipboardIndex == 2)
+        #expect(next.pinnedIndex == 2)
+        #expect(next.focus == .pinned)
+    }
+
+    @Test func typingAfterHoverGoesBackToSearch() {
+        let (hovered, _) = reduce(base, .hover(.clipboard, 2))
+        let (state, effect) = reduce(hovered, .textInput)
+        #expect(state.focus == .search)
+        #expect(effect == .passThrough)
+    }
+
+    @Test func setFilterResetsSelectionsButKeepsFocus() {
+        let state = PanelState(focus: .pinned, clipboardCount: 5, pinnedCount: 3, clipboardIndex: 4, pinnedIndex: 2)
+        let (next, effect) = reduce(state, .setFilter(.image))
+        #expect(next.filter == .image)
+        #expect(next.clipboardIndex == 0)
+        #expect(next.pinnedIndex == 0)
+        #expect(next.focus == .pinned)
+        #expect(effect == nil)
+    }
+
+    @Test func sameFilterKeepsSelection() {
+        let state = PanelState(focus: .clipboard, filter: .text, clipboardCount: 5, clipboardIndex: 3)
+        #expect(reduce(state, .setFilter(.text)) == (state, nil))
+    }
+
+    @Test func setFilterWorksFromSearchAndIsConsumed() {
+        // 검색창의 ⌃A(줄 맨 앞) 등으로 흘려보내지 않는다
+        let (state, effect) = reduce(base, .setFilter(.files))
+        #expect(state.filter == .files)
+        #expect(state.focus == .search)
+        #expect(effect == nil)
+        #expect(reduce(state, .setFilter(.all)).0.filter == .all)
+    }
+
+    @Test func newStateHasNoFilter() {
+        #expect(PanelState().filter == .all)
+        #expect(!PanelState().isFiltered)
+        #expect(PanelState(query: "a").isFiltered)
+        #expect(PanelState(filter: .image).isFiltered)
     }
 }

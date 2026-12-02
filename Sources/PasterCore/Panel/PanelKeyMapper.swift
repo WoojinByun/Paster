@@ -27,16 +27,34 @@ public enum PanelKeyMapper {
         public static let end: UInt16 = 119
         public static let pageUp: UInt16 = 116
         public static let pageDown: UInt16 = 121
-        /// kVK_ANSI_P
-        public static let p: UInt16 = 35
         /// kVK_ANSI_Comma
         public static let comma: UInt16 = 43
         /// 숫자 줄 1~9 (자판 배열과 무관한 물리 키)
         public static let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
     }
 
-    /// - Parameter characters: `charactersIgnoringModifiers` (⌘P 판별용)
-    public static func key(keyCode: UInt16, modifiers: KeyModifiers, characters: String?) -> PanelKey? {
+    /// - Parameters:
+    ///   - characters: `charactersIgnoringModifiers` (⌘, · 단축키 판별용)
+    ///   - shortcuts: 설정의 패널 단축키 (고정/해제 · 종류 필터)
+    public static func key(
+        keyCode: UInt16,
+        modifiers: KeyModifiers,
+        characters: String?,
+        shortcuts: PanelShortcuts = .default
+    ) -> PanelKey? {
+        // 고정 키가 먼저다. 설정이 막지만, 저장된 값이 고정 키와 겹쳐도 패널 기본 동작이 깨지지 않게 한다
+        if let fixed = fixedKey(keyCode: keyCode, modifiers: modifiers, characters: characters), fixed != .textInput {
+            return fixed
+        }
+        // ⌃A · ⌃F · ⌃T 등은 검색창의 Emacs 편집 키라, 단축키로 지정돼 있으면 검색창보다 먼저 가로챈다
+        if let action = shortcuts.action(keyCode: keyCode, modifiers: modifiers, characters: characters) {
+            return action.panelKey
+        }
+        return fixedKey(keyCode: keyCode, modifiers: modifiers, characters: characters)
+    }
+
+    /// 설정과 무관한 패널 고정 키. 단축키 검증도 이것으로 고정 키를 가린다.
+    static func fixedKey(keyCode: UInt16, modifiers: KeyModifiers, characters: String?) -> PanelKey? {
         switch keyCode {
         case KeyCode.returnKey, KeyCode.keypadEnter:
             switch modifiers {
@@ -77,8 +95,6 @@ public enum PanelKeyMapper {
 
         if modifiers == .command {
             if let digit = KeyCode.digits.firstIndex(of: keyCode) { return .cmdNumber(digit + 1) }
-            // 한글 등 다른 입력 소스에서는 글자가 "p" 가 아니므로 키 코드로도 판별한다
-            if keyCode == KeyCode.p || characters?.lowercased() == "p" { return .cmdP }
             if isComma(keyCode: keyCode, characters: characters) { return .cmdComma }
             return nil
         }

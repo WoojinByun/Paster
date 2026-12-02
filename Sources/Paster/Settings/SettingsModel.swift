@@ -1,4 +1,5 @@
 import AppKit
+import KeyboardShortcuts
 import Observation
 import PasterCore
 import ServiceManagement
@@ -10,6 +11,12 @@ struct ExcludedApp: Identifiable, Equatable {
     let name: String
     let icon: NSImage?
     var id: String { bundleID }
+}
+
+/// 패널 단축키를 지정하지 못한 이유. 해당 행 밑에 보여 준다.
+struct PanelShortcutMessage: Equatable {
+    let action: PanelAction
+    let text: String
 }
 
 @MainActor
@@ -37,6 +44,18 @@ final class SettingsModel {
     var errorMessage: String?
     /// 로그인 항목 승인이 필요한 상태. 안내와 "시스템 설정 열기" 버튼을 보여 준다.
     private(set) var needsLoginApproval = false
+    /// 패널 단축키 (고정/해제 · 종류 필터). 바꾸면 바로 저장하고, 패널은 다음 키 입력부터 쓴다
+    private(set) var panelShortcuts: PanelShortcuts
+    /// 새 키를 기다리는 동작 ("단축키 입력…")
+    private(set) var recordingAction: PanelAction?
+    private(set) var shortcutMessage: PanelShortcutMessage?
+    /// 이미지 크게 보기 최대 크기 (%). 바로 저장하고, 패널은 다음 확대부터 쓴다
+    var imageZoomPercent: Int {
+        didSet {
+            guard imageZoomPercent != oldValue else { return }
+            settings.imageZoomPercent = imageZoomPercent
+        }
+    }
 
     @ObservationIgnored private let settings: PasterSettings
     @ObservationIgnored private let store: ClipStore
@@ -44,6 +63,7 @@ final class SettingsModel {
     @ObservationIgnored private let updater: UpdaterService
     /// 확인 대화상자를 시트로 붙일 설정 창.
     @ObservationIgnored weak var hostWindow: NSWindow?
+    @ObservationIgnored private var recorderMonitor: Any?
 
     init(environment: AppEnvironment, updater: UpdaterService, onDataChanged: @escaping () -> Void) {
         settings = environment.settings
@@ -53,6 +73,8 @@ final class SettingsModel {
         retention = environment.settings.retention
         launchAtLogin = SMAppService.mainApp.status == .enabled
         automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
+        panelShortcuts = environment.settings.panelShortcuts
+        imageZoomPercent = environment.settings.imageZoomPercent
         reloadExcludedApps()
     }
 
@@ -63,6 +85,68 @@ final class SettingsModel {
         automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
         syncLaunchAtLogin()
         reloadExcludedApps()
+        cancelRecording()
+        shortcutMessage = nil
+        panelShortcuts = settings.panelShortcuts
+        imageZoomPercent = settings.imageZoomPercent
+    }
+
+    // MARK: 패널 단축키
+
+    /// 행을 클릭하면 다음 키 입력을 기다린다. 기다리는 행을 다시 클릭하면 취소한다.
+    func toggleRecording(_ action: PanelAction) {
+        if recordingAction == action {
+            cancelRecording()
+            return
+        }
+        recordingAction = action
+        shortcutMessage = nil
+        installRecorderMonitor()
+    }
+
+    func cancelRecording() {
+        recordingAction = nil
+        if let recorderMonitor { NSEvent.removeMonitor(recorderMonitor) }
+        recorderMonitor = nil
+    }
+
+    func resetPanelShortcuts() {
+        cancelRecording()
+        shortcutMessage = nil
+        panelShortcuts = .default
+        settings.panelShortcuts = .default
+    }
+
+    /// 전역 단축키가 아니라 설정 창 안의 키만 받는다 (KeyboardShortcuts 에 등록하지 않는다).
+    private func installRecorderMonitor() {
+        guard recorderMonitor == nil else { return }
+        // 로컬 모니터는 메인 스레드에서 불린다. 메뉴의 ⌘W 등 키 동등물보다 먼저 받는다
+        recorderMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            return self.record(event)
+        }
+    }
+
+    private func record(_ event: NSEvent) -> NSEvent? {
+        guard let action = recordingAction, event.window === hostWindow else { return event }
+        let modifiers = KeyModifiers(event.modifierFlags)
+        if event.keyCode == PanelKeyMapper.KeyCode.escape, modifiers.isEmpty {
+            cancelRecording()
+            shortcutMessage = nil
+            return nil
+        }
+        let shortcut = PanelShortcut(keyCode: event.keyCode, modifiers: modifiers)
+        let globalHotkey = KeyboardShortcuts.getShortcut(for: .togglePanel).map(PanelShortcut.init)
+        if let error = panelShortcuts.validate(shortcut, for: action, globalHotkey: globalHotkey) {
+            // 입력 상태를 유지해 바로 다른 키를 눌러 볼 수 있게 한다 (Esc 로 취소)
+            shortcutMessage = PanelShortcutMessage(action: action, text: error.message)
+            return nil
+        }
+        panelShortcuts[action] = shortcut
+        settings.panelShortcuts = panelShortcuts
+        shortcutMessage = nil
+        cancelRecording()
+        return nil
     }
 
     // MARK: 로그인 시 실행
